@@ -1,0 +1,6 @@
+build/
+smart_transport
+smart_transport.exe
+data/
+*.tmp
+*.bak
