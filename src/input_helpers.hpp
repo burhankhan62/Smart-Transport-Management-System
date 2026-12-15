@@ -25,3 +25,4 @@ inline bool parseNumber(string text, long long &value) {
     return true;
 }
 #endif
+
