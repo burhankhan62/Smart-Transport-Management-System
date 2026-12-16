@@ -691,3 +691,96 @@ bool TransportSystem::save() const {
     }
     return true;
 }
+bool TransportSystem::load(){
+    string source=file;
+    if(!fileExists(file)){
+        source=file+".bak";
+    }
+    ifstream in(source);
+    string line;
+    if(!getline(in, line)){
+        return reportError("Cannot read snapshot header; check data path");
+    }
+    if(!line.empty() && line.back()=='\r'){
+        line.pop_back();
+    }
+    if(line!="SMART_TRANSPORT 1"){
+        return reportError("Invalid snapshot header");
+    }
+    bool end=false;
+    int lastBooking=0;
+    while(getline(in, line)){
+        if(!line.empty() && line.back()=='\r'){
+            line.pop_back();
+        }
+        if(line=="END"){
+            end=true;
+            break;
+        }
+        RecordReader row(line);
+        string type;
+        bool ok=false;
+        if(!row.readWord(type)){
+            return reportError("Empty snapshot row");
+        }
+        if(type=="S"){
+            int id;
+            string n;
+            if(row.readInt(id) && row.readText(n)){
+                ok=id==network.size()+1 && network.addStation(n)==id;
+            }
+        }
+        else if(type=="R"){
+            int a, b, k, m, d, o;
+            if(row.readInt(a) && row.readInt(b) && row.readInt(k) &&
+               row.readInt(m) && row.readInt(d) && row.readInt(o)){
+                ok=(o==0 || o==1) && !network.road(a, b) &&
+                   network.setRoad(a, b, k, m, d, o!=0);
+            }
+        }
+        else if(type=="U"){
+            int id, r;
+            string n, p;
+            if(row.readInt(id) && row.readInt(r) && row.readText(n) && row.readText(p)){
+                ok=r>=0 && r<=2 && addUser(id, n, p, r);
+            }
+        }
+        else if(type=="T"){
+            int id, d, a, b, dep, c, active;
+            string n;
+            if(row.readInt(id) && row.readInt(d) && row.readInt(a) && row.readInt(b) &&
+               row.readInt(dep) && row.readInt(c) && row.readInt(active) && row.readText(n)){
+                ok=(active==0 || active==1) && addTrip(id, d, a, b, dep, c, n, active!=0);
+            }
+        }
+        else if(type=="B"){
+            Booking b{};
+            int status;
+            if(row.readInt(b.id) && row.readInt(b.passenger) && row.readInt(b.trip) &&
+               row.readInt(b.seat) && row.readLong(b.fare) && row.readInt(status) &&
+               status>=0 && status<=2 && b.id>lastBooking){
+                b.status=status;
+                ok=addBookingRecord(b);
+                lastBooking=b.id;
+            }
+        }
+        if(!ok || !row.finished()){
+            return reportError("Invalid snapshot row: "+line.substr(0, 1));
+        }
+    }
+    if(!end){
+        return reportError("Incomplete snapshot (missing END)");
+    }
+    while(getline(in, line)){
+        if(!line.empty() && line!="\r"){
+            return reportError("Unexpected data after END");
+        }
+    }
+    for(int id:trips.keys()){
+        Trip* t=trip(id);
+        if(!t->waiting.empty() && t->freeSeat()){
+            return reportError("Invalid waitlist: empty seats");
+        }
+    }
+    return true;
+}
