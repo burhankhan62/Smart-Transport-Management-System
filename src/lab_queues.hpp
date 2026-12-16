@@ -12,7 +12,7 @@ class LinkedQueue {
         Node *next;
     };
     Node *frontNode = nullptr;
-    Node *rearNode = nullptr;
+    Node *rearNode =  nullptr;
     size_t count = 0;
 
 public:
@@ -30,7 +30,7 @@ public:
     size_t size() const {
         return count;
     }
-    // Enqueue: attach the new booking ID at the rear.
+    // Enqueue: attach the new booking ID at the rear  .
     void push(int value) {
         Node *newNode = new Node;
         newNode->value = value;
