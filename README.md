@@ -1,5 +1,13 @@
 # Smart Transport Management System
 
+## Running Command 
+
+g++ -std=c++11 src/main.cpp src/graph.cpp src/system.cpp -o smart_transport.exe
+.exe is already created
+
+so only run .\smart_transport.exe
+
+
 ## Project Overview
 
 The Smart Transport Management System is a C++17 console-based application developed as a Data Structures and Algorithms project.
