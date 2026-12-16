@@ -387,3 +387,351 @@ static void manageRoads(TransportSystem& s){
         saveResult(s, s.editRoad(a, b, km, minutes, delay, open));
     }
 }
+
+// A sorting record holds the value to sort on and the associated vehicle ID.
+static void manageVehicles(TransportSystem &s) {
+    while (!inputEnded && !saveFailed) {
+        heading("VEHICLE MANAGEMENT | AVL + BST + hash table");
+        cout << "1. Add vehicle\n2. Remove unused vehicle\n3. Lookup by ID (hash)\n4. List by ID "
+                "(AVL inorder)\n5. Departure range (BST)\n6. Sort by capacity (quick sort)\n7. "
+                "Pause/resume vehicle\n8. Find ID in sorted array (binary search)\n0. Back\n";
+        int c = number("Choice: ", 0, 8);
+        if (!c)
+            return;
+        if (c == 1) {
+            int id = number("Vehicle ID: ", 1, 100000000);
+            string name = text("Vehicle name: ");
+            int driver = number("Driver ID: ", 1, 100000000);
+            Endpoints points = endpoints(s.graph());
+            int a = points.source, b = points.destination;
+            int dep = departure("Departure");
+            int cap = number("Capacity: ", 1, 200);
+            if (inputEnded) return;
+            saveResult(s, s.addTrip(id, driver, a, b, dep, cap, name));
+        }
+        if (c == 2)
+            saveResult(s, s.removeTrip(number("Vehicle ID: ", 1, 100000000)));
+        if (c == 3)
+            showTrip(s, number("Vehicle ID: ", 1, 100000000), true);
+        if (c == 4)
+            showTrips(s, s.tripIds());
+        if (c == 5) {
+            int first = departure("From"), last = departure("To");
+            if (first > last)
+                cout << "Use a same-day interval.\n";
+            else
+                showTrips(s, s.schedule(first, last));
+        }
+        if (c == 6) {
+            vector<int> ids = s.tripIds();
+            vector<SortKey> keys;
+            for (int id : ids) keys.push_back({s.trip(id)->capacity, id});
+            quickSort(keys);
+            ids.clear();
+            for (const SortKey &key : keys) ids.push_back(key.id);
+            showTrips(s, ids);
+        }
+        if (c == 7) {
+            int id = number("Vehicle ID: ", 1, 100000000);
+            bool active = number("Active? (1=yes,0=no): ", 0, 1) != 0;
+            if (inputEnded) return;
+            saveResult(s, s.setActive(id, active));
+        }
+        if (c == 8) {
+            vector<int> ids = s.tripIds();
+            int id = number("Vehicle ID: ", 1, 100000000);
+            int index = binarySearch(ids, id);
+            cout << "Sorted array index (zero-based): " << index << '\n';
+            if (index >= 0)
+                showTrip(s, id);
+        }
+    }
+}
+static void registerUser(TransportSystem &s, int r) {
+    int id = number("New unique user ID: ", 1, 100000000);
+    if (s.user(id) != nullptr) {
+        cout << "User ID already exists. Please choose a different ID.\n";
+        return;
+    }
+    string name = text("Name: ");
+    string pin = text("Demo PIN: ");
+    if (inputEnded) return;
+    saveResult(s, s.addUser(id, name, pin, r));
+}
+// Administrator options: graph, vehicle records, reports and dispatch.
+static void adminMenu(TransportSystem &s, Session &session, const User &u) {
+    while (!inputEnded && !saveFailed) {
+        heading("ADMIN PANEL | " + u.name);
+        cout << "1. Add station\n2. Manage roads and traffic\n3. Manage vehicles\n4. Register "
+                "driver\n5. List users (merge sort)\n6. View all bookings\n7. Network and booking "
+                "statistics\n8. DFS reachable stations\n9. Process simulated priority "
+                "dispatch\n10. Route planner\n0. Logout\n";
+        int c = number("Choice: ", 0, 10);
+        if (!c)
+            return;
+        switch (c) {
+        case 1: {
+            string name = text("Station name: ");
+            if (inputEnded) return;
+            int id = s.graph().addStation(name);
+            if (id)
+                cout << "Station ID: " << id << '\n';
+            saveResult(s, id != 0);
+            break;
+        }
+        case 2:
+            manageRoads(s);
+            break;
+        case 3:
+            manageVehicles(s);
+            break;
+        case 4:
+            registerUser(s, Driver);
+            break;
+        case 5:
+            s.listUsers();
+            break;
+        case 6:
+            showBookings(s, s.tripBookings(0));
+            break;
+        case 7:
+            s.showStats();
+            break;
+        case 8: {
+            stations(s.graph());
+            vector<int> order = s.graph().explore(number("Start station: ", 1, s.graph().size()));
+            cout << "DFS order: ";
+            for (int id : order)
+                cout << id << ' ';
+            cout << "\nReachable count: " << order.size() << '\n';
+            break;
+        }
+        case 9:
+            dispatch(s, session);
+            break;
+        case 10:
+            routeMenu(s.graph());
+            break;
+        }
+    }
+}
+// Passenger options: route search, booking, cancellation and history.
+static void passengerMenu(TransportSystem &s, Session &session, const User &u) {
+    while (!inputEnded && !saveFailed) {
+        heading("PASSENGER PANEL | " + u.name);
+        cout << "1. Plan route / compare fares\n2. Find and rank available vehicles\n3. Book "
+                "ticket / join waitlist\n4. Cancel my ticket\n5. My booking history\n6. My waiting "
+                "position\n7. Submit simulated priority dispatch request\n8. View all available vehicles\n0. Logout\n";
+        int c = number("Choice: ", 0, 8);
+        if (!c)
+            return;
+        if (c == 1)
+            routeMenu(s.graph());
+        if (c == 2) {
+            Endpoints points = endpoints(s.graph());
+            int a = points.source, b = points.destination;
+            heading("VEHICLES | seats first, earliest departure next");
+            showTrips(s, s.rankedTrips(a, b));
+        }
+        if (c == 8)
+            availableVehicles(s);
+        if (c == 3) {
+            availableVehicles(s);
+            int id = number("Vehicle ID (0=back): ", 0, 100000000);
+            if (!id) continue;
+            Trip *t = s.trip(id);
+            if (!t) {
+                cout << "Vehicle not found.\n";
+                continue;
+            }
+            if (!t->active || !s.graph().shortest(t->source, t->destination, Time).found()) {
+                cout << "Vehicle unavailable: paused or no open route. Choose another vehicle.\n";
+                continue;
+            }
+            showTrip(s, id, true);
+            if (!number("Accept quote and reserve/join waitlist? (1=yes,0=no): ", 0, 1))
+                continue;
+            string message;
+            int b = s.book(u.id, id, message);
+            cout << message << '\n';
+            if (b) {
+                saveOrStop(s);
+                if (!saveFailed) showBooking(s, b);
+            }
+        }
+        if (c == 4) {
+            string message;
+            bool ok = s.cancel(u.id, number("Booking ID: ", 1, 99999999), message);
+            cout << message << '\n';
+            if (ok)
+                saveOrStop(s);
+        }
+        if (c == 5) {
+            bool newest = number("Newest first? (1=yes,0=oldest first): ", 0, 1) != 0;
+            showBookings(s, s.history(u.id, newest));
+        }
+        if (c == 6) {
+            int id = number("Booking ID: ", 1, 99999999);
+            const Booking *b = s.booking(id);
+            if (b && b->passenger == u.id)
+                showBooking(s, id);
+            else
+                cout << "Not your booking.\n";
+        }
+        if (c == 7) {
+            stations(s.graph());
+            int a = number("Pickup station: ", 1, s.graph().size());
+            int priority = number("Simulated priority (1=high, 2=medium, 3=normal): ", 1, 3);
+            if (inputEnded) return;
+            session.requests.push_back({priority, ++session.sequence, u.id, a});
+            cout << "Queued classroom request #" << session.sequence
+                 << ". Not a real emergency service.\n";
+        }
+    }
+}
+// Driver options: only the assigned vehicles can be accessed.
+static void driverMenu(TransportSystem &s, const User &u) {
+    while (!inputEnded && !saveFailed) {
+        heading("DRIVER PANEL | " + u.name);
+        cout << "1. My assigned vehicles (insertion sort by departure)\n2. Show current route\n3. "
+                "View seat map / passenger manifest\n4. Pause/resume my vehicle\n5. Start circular "
+                "shuttle simulation\n6. Advance to next stop\n0. Logout\n";
+        int c = number("Choice: ", 0, 6);
+        if (!c)
+            return;
+        if (c == 1) {
+            vector<int> ids = s.tripIds();
+            vector<SortKey> keys;
+            // Select only this driver's vehicles and sort by departure time.
+            for (int id : ids) {
+                Trip *vehicle = s.trip(id);
+                if (vehicle->driver == u.id) keys.push_back({vehicle->departure, id});
+            }
+            insertionSort(keys);
+            ids.clear();
+            for (const SortKey &key : keys) ids.push_back(key.id);
+            showTrips(s, ids);
+            continue;
+        }
+        int id = number("Vehicle ID: ", 1, 100000000);
+        Trip *t = s.trip(id);
+        if (!t || t->driver != u.id) {
+            cout << "Not your assigned vehicle.\n";
+            continue;
+        }
+        if (c == 2)
+            showTrip(s, id, true);
+        if (c == 3) {
+            seatMap(*t);
+            showBookings(s, s.tripBookings(id));
+        }
+        if (c == 4) {
+            bool active = number("Active? (1=yes,0=no): ", 0, 1) != 0;
+            if (inputEnded) return;
+            saveResult(s, s.setActive(id, active, u.id));
+        }
+        if (c == 5) {
+            if (s.startLoop(u.id, id)) {
+                cout << "Circular route: ";
+                for (int station : t->loop.values()) cout << s.graph().name(station) << " -> ";
+                cout << s.graph().name(t->loop.get()) << " (repeat)\n";
+            } else
+                cout << "No open route / paused vehicle.\n";
+        }
+        if (c == 6) {
+            int station = s.advanceLoop(u.id, id);
+            if (station)
+                cout << "Simulated current stop: " << s.graph().name(station) << '\n';
+            else
+                cout << "Start or restart the loop first.\n";
+        }
+    }
+}
+// All three roles share the same retry loop; 0 returns to the main menu.
+static const User *loginMenu(const TransportSystem &s, int role) {
+    heading(string(roleName(role)) + " LOGIN");
+    while (!inputEnded && !saveFailed) {
+        int id = number("User ID (0=back): ", 0, 100000000);
+        if (id == 0) return nullptr;
+        string pin = text("PIN: ");
+        if (inputEnded) return nullptr;
+        const User *u = s.login(id, pin, role);
+        if (u) {
+            cout << "Login successful. Welcome, " << u->name << "!\n";
+            return u;
+        }
+        cout << "Incorrect user ID or PIN, or wrong login role. Please try again.\n"
+             << "Enter your credentials again, or enter 0 as the user ID to go back.\n";
+    }
+    return nullptr;
+}
+
+// Program starts here. Command-line flags are only for testing or selecting a data file.
+int main(int argc, char *argv[]) {
+    string file = "transport.txt";
+    for (int i = 1; i < argc; ++i) {
+        string arg = argv[i];
+        if (arg == "--data" && i + 1 < argc)
+            file = argv[++i];
+        else {
+            cerr << "Usage: smart_transport [--data FILE]\n";
+            return 2;
+        }
+    }
+    TransportSystem s(file);
+    if (s.exists()) {
+        if (!s.load()) {
+            cerr << "Program stopped to avoid overwriting invalid data.\n";
+            return 1;
+        }
+    } else {
+        if (!s.seed() || !s.save()) return 1;
+    }
+    if (s.graph().size() < 2) {
+        cerr << "At least two stations required.\n";
+        return 1;
+    }
+    cout << "Loaded " << s.graph().size() << " stations and " << s.tripCount()
+         << " vehicles from " << file << "\n";
+    Session session;
+    while (!inputEnded && !saveFailed) {
+        heading("SMART TRANSPORT MANAGEMENT SYSTEM | CS-214");
+        cout << "Console edition - educational simulation\n1. Administrator login\n2. "
+                "Passenger login\n3. Driver login\n4. Register passenger\n5. View network\n6. "
+                "Public route planner\n7. View all available vehicles\n0. Exit\n";
+        int c = number("Choice: ", 0, 7);
+        if (!c) {
+            cout << "Goodbye. Saved records are retained.\n";
+            return 0;
+        }
+        if (c == 4) {
+            registerUser(s, Passenger);
+            continue;
+        }
+        if (c == 5) {
+            roads(s.graph());
+            continue;
+        }
+        if (c == 6) {
+            routeMenu(s.graph());
+            continue;
+        }
+        if (c == 7) {
+            availableVehicles(s);
+            continue;
+        }
+        int r = Driver;
+        if (c == 1) r = Admin;
+        else if (c == 2) r = Passenger;
+        const User *u = loginMenu(s, r);
+        if (!u) continue;
+        if (r == Admin)
+            adminMenu(s, session, *u);
+        else if (r == Passenger)
+            passengerMenu(s, session, *u);
+        else
+            driverMenu(s, *u);
+    }
+    if (saveFailed) return 1;
+    return 0;
+}
