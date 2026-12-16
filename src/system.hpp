@@ -91,7 +91,7 @@ class TransportSystem {
     bool startLoop(int driver, int id);
     int advanceLoop(int driver, int id);
     void showStats() const;
-    void listUsers() const;
+    vector<int> userIds() const;
     bool seed();
     bool save() const;
     bool load();

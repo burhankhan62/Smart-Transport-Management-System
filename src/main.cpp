@@ -56,17 +56,30 @@ static int departure(const string& prefix){
     return 60*h+number(prefix+" minute (0-59): ", 0, 59);
 }
 
+static bool showPage(int shown,int limit,const char* columns){
+    if(shown%limit!=0){
+        return true;
+    }
+    if(shown>0 && !number("Next page? (1=yes, 0=stop listing): ",0,1)){
+        return false;
+    }
+    cout<<"\n"<<columns<<"\n----------------------------------------\n";
+    return true;
+}
+
 static void stations(const Graph& g){
-    cout<<"Station IDs (simulated network):\n";
     for(int i=1; i<=g.size(); i++){
-        cout<<"  "<<i<<" - "<<g.name(i)<<'\n';
+        if(!showPage(i-1,15,"ID | Station")){
+            break;
+        }
+        cout<<"  "<<i<<" | "<<g.name(i)<<'\n';
     }
 }
 
 static void roads(const Graph& g){
     heading("TRANSPORT NETWORK | adjacency list");
     stations(g);
-    cout<<"\nRoad connections (undirected):\n";
+    int shown=0;
     for(int i=1; i<=g.size(); i++){
         for(const Road& e:g.neighbors(i)){
             string state="CLOSED";
@@ -74,6 +87,10 @@ static void roads(const Graph& g){
                 state="OPEN";
             }
             if(i<e.to){
+                if(!showPage(shown,15,"Road connections | Distance | Travel time + delay | Status")){
+                    return;
+                }
+                shown++;
                 cout<<i<<" <-> "<<e.to<<" | "<<e.km<<" km | "<<e.minutes<<" min + "
                      <<e.delay<<" delay | "<<state<<'\n';
             }
@@ -183,8 +200,13 @@ static void showTrips(const TransportSystem& s, const vector<int>& ids){
     if(ids.empty()){
         cout<<"No matching vehicles.\n";
     }
+    int shown=0;
     for(int id:ids){
+        if(!showPage(shown,10,"Vehicle ID | Name | Driver | Status\n  Route | Departure | Free seats | Waiting")){
+            break;
+        }
         showTrip(s, id);
+        shown++;
     }
 }
 
@@ -196,6 +218,9 @@ static void availableVehicles(const TransportSystem& s){
         const Trip* t=s.trip(id);
         if(!t->active || !s.graph().shortest(t->source, t->destination, Time).found()){
             continue;
+        }
+        if(!showPage(listed,10,"Vehicle ID | Name | Route | Departure | Free seats | Status")){
+            break;
         }
         string availability="FULL - WAITLIST";
         if(t->freeCount()>0){
@@ -233,8 +258,13 @@ static void showBookings(const TransportSystem& s, const vector<int>& ids){
     if(ids.empty()){
         cout<<"No bookings.\n";
     }
+    int shown=0;
     for(int id:ids){
+        if(!showPage(shown,15,"Booking ID | Passenger | Vehicle | Status | Fare | Seat or queue position")){
+            break;
+        }
         showBooking(s, id);
+        shown++;
     }
 }
 
@@ -458,6 +488,18 @@ static void registerUser(TransportSystem &s, int r) {
     if (inputEnded) return;
     saveResult(s, s.addUser(id, name, pin, r));
 }
+static void showUsers(const TransportSystem& s){
+    int shown=0;
+    for(int id:s.userIds()){
+        if(!showPage(shown,15,"User ID | Role | Name")){
+            break;
+        }
+        const User* u=s.user(id);
+        cout<<id<<" | "<<roleName(u->role)<<" | "<<u->name<<'\n';
+        shown++;
+    }
+}
+
 // Administrator options: graph, vehicle records, reports and dispatch.
 static void adminMenu(TransportSystem &s, Session &session, const User &u) {
     while (!inputEnded && !saveFailed) {
@@ -489,7 +531,7 @@ static void adminMenu(TransportSystem &s, Session &session, const User &u) {
             registerUser(s, Driver);
             break;
         case 5:
-            s.listUsers();
+            showUsers(s);
             break;
         case 6:
             showBookings(s, s.tripBookings(0));
@@ -536,12 +578,24 @@ static void passengerMenu(TransportSystem &s, Session &session, const User &u) {
         if (c == 8)
             availableVehicles(s);
         if (c == 3) {
-            availableVehicles(s);
-            int id = number("Vehicle ID (0=back): ", 0, 100000000);
+            Endpoints points={0,0};
+            int id=number("Vehicle ID (-1=find by route, 0=back): ",-1,100000000);
+            if(id==-1){
+                points=endpoints(s.graph());
+                if(inputEnded) return;
+                vector<int> ids=s.rankedTrips(points.source,points.destination);
+                showTrips(s,ids);
+                if(ids.empty()) continue;
+                id=number("Vehicle ID (0=back): ",0,100000000);
+            }
             if (!id) continue;
             Trip *t = s.trip(id);
             if (!t) {
                 cout << "Vehicle not found.\n";
+                continue;
+            }
+            if(points.source && (t->source!=points.source || t->destination!=points.destination)){
+                cout<<"Choose a vehicle from the selected route.\n";
                 continue;
             }
             if (!t->active || !s.graph().shortest(t->source, t->destination, Time).found()) {

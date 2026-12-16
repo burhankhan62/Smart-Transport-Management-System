@@ -444,13 +444,10 @@ void TransportSystem::showStats() const {
         << "Total quoted fares (confirmed): PKR " << revenue << " (not actual payments)\n"
         << "AVL height: " << avlHeight() << " | Schedule BST height: " << bstHeight() << '\n';
 }
-void TransportSystem::listUsers() const {
-    vector<int> ids = users.keys();
+vector<int> TransportSystem::userIds() const{
+    vector<int> ids=users.keys();
     mergeSort(ids);
-    for (int id : ids) {
-        const User *u = user(id);
-        cout << id << " | " << roleName(u->role) << " | " << u->name << '\n';
-    }
+    return ids;
 }
 // Create the default 128-station demonstration dataset on first launch.
 bool TransportSystem::seed() {
