@@ -136,3 +136,48 @@ Route Graph::alternative(int a, int b, int metric) const {
     }
     return best;
 }
+Route Graph::fewestStops(int a, int b) const {
+    if (!valid(a) || !valid(b))
+        return {};
+    vector<bool> seen(size() + 1, false);
+    vector<int> parent(size() + 1, -1);
+    // BFS uses an array queue; mark a station when enqueued to avoid duplicates.
+    ArrayQueue q(size());
+    q.push(a);
+    seen[a] = true;
+    while (!q.empty()) {
+        int u = q.pop();
+        if (u == b)
+            break;
+        for (const Road &e : adj[u])
+            if (e.open && !seen[e.to]) {
+                seen[e.to] = true;
+                parent[e.to] = u;
+                q.push(e.to);
+            }
+    }
+    if (seen[b]) return describe(reconstruct(a, b, parent));
+    return Route();
+}
+vector<int> Graph::explore(int a) const {
+    vector<int> order;
+    if (!valid(a))
+        return order;
+    vector<bool> seen(size() + 1, false);
+    // DFS uses LIFO: take the most recently pushed unvisited station.
+    LinkedStack stack;
+    stack.push(a);
+    while (!stack.empty()) {
+        int u = stack.pop();
+        if (seen[u])
+            continue;
+        seen[u] = true;
+        order.push_back(u);
+        // Push neighbors in reverse order so the first neighbor is visited first.
+        for (int i = (int)adj[u].size() - 1; i >= 0; i--) {
+            Road e = adj[u][i];
+            if (e.open && !seen[e.to]) stack.push(e.to);
+        }
+    }
+    return order;
+}
