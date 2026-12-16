@@ -233,4 +233,180 @@ class AVLTree{
     }
 };
 
+class BST{
+    private:
+    struct node{
+        ScheduleKey data;
+        node* left;
+        node* right;
+        int height;
+        node(ScheduleKey val){
+            data=val;
+            left=right=NULL;
+            height=1;
+        }
+    };
+
+    node* root;
+    size_t count;
+
+    static int getheight(node* root){
+        if(root==NULL){
+            return 0;
+        }
+        return root->height;
+    }
+    static void update(node* root){
+        root->height=1+larger(getheight(root->left), getheight(root->right));
+    }
+
+    node* insertSchedule(node* root, const ScheduleKey& val){
+        if(root==NULL){
+            node* temp=new node(val);
+            count++;
+            return temp;
+        }
+        if(earlierSchedule(val, root->data)){
+            root->left=insertSchedule(root->left, val);
+        }
+        else if(earlierSchedule(root->data, val)){
+            root->right=insertSchedule(root->right, val);
+        }
+        else{
+            return root;
+        }
+        update(root);
+        return root;
+    }
+
+    static node* getInorderSuccessor(node* root){
+        while(root!=NULL && root->left!=NULL){
+            root=root->left;
+        }
+        return root;
+    }
+
+    node* deleteSchedule(node* root, const ScheduleKey& val){
+        if(root==NULL){
+            return NULL;
+        }
+        if(earlierSchedule(val, root->data)){
+            root->left=deleteSchedule(root->left, val);
+        }
+        else if(earlierSchedule(root->data, val)){
+            root->right=deleteSchedule(root->right, val);
+        }
+        else{
+            if(root->left==NULL){
+                node* temp=root->right;
+                delete root;
+                count--;
+                return temp;
+            }
+            else if(root->right==NULL){
+                node* temp=root->left;
+                delete root;
+                count--;
+                return temp;
+            }
+
+            node* IS=getInorderSuccessor(root->right);
+            root->data=IS->data;
+            root->right=deleteSchedule(root->right, root->data);
+        }
+        update(root);
+        return root;
+    }
+
+    static void displayInorder(node* root, vector<ScheduleKey>& result){
+        if(root==NULL){
+            return;
+        }
+        displayInorder(root->left, result);
+        result.push_back(root->data);
+        displayInorder(root->right, result);
+    }
+
+    static void range(node* root, const ScheduleKey& low, const ScheduleKey& high, vector<ScheduleKey>& result){
+        if(root==NULL){
+            return;
+        }
+        if(earlierSchedule(low, root->data)){
+            range(root->left, low, high, result);
+        }
+        if(!earlierSchedule(root->data, low) && !earlierSchedule(high, root->data)){
+            result.push_back(root->data);
+        }
+        if(earlierSchedule(root->data, high)){
+            range(root->right, low, high, result);
+        }
+    }
+
+    static void destroy(node* root){
+        if(root!=NULL){
+            destroy(root->left);
+            destroy(root->right);
+            delete root;
+        }
+    }
+
+    public:
+    BST(){
+        root=NULL;
+        count=0;
+    }
+    BST(const BST&)=delete;
+    BST& operator=(const BST&)=delete;
+    ~BST(){
+        destroy(root);
+    }
+
+    bool insert(const ScheduleKey& k){
+        size_t before=count;
+        root=insertSchedule(root, k);
+        return count!=before;
+    }
+
+    bool erase(const ScheduleKey& k){
+        size_t before=count;
+        root=deleteSchedule(root, k);
+        return count!=before;
+    }
+
+    bool contains(const ScheduleKey& k) const{
+        node* temp=root;
+        while(temp!=NULL){
+            if(earlierSchedule(k, temp->data)){
+                temp=temp->left;
+            }
+            else if(earlierSchedule(temp->data, k)){
+                temp=temp->right;
+            }
+            else{
+                return true;
+            }
+        }
+        return false;
+    }
+    int height() const{
+        return getheight(root);
+    }
+    size_t size() const{
+        return count;
+    }
+    vector<ScheduleKey> values() const{
+        vector<ScheduleKey> result;
+        displayInorder(root, result);
+        return result;
+    }
+    vector<ScheduleKey> between(const ScheduleKey& low, const ScheduleKey& high) const{
+        vector<ScheduleKey> result;
+        if(earlierSchedule(high, low)){
+            return result;
+        }
+        range(root, low, high, result);
+        return result;
+    }
+};
+
 #endif
